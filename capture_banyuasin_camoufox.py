@@ -51,6 +51,22 @@ def click_turnstile(page):
     2. Dapatkan bounding box frame / body
     3. Simulasikan klik natural pada koordinat checkbox (24, h/2)
     """
+    # Klik bounding box iframe dari context page (paling natural dengan humanize=True)
+    try:
+        iframe_el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
+        if iframe_el:
+            box = iframe_el.bounding_box()
+            if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
+                px = box["x"] + 28
+                py = box["y"] + box["height"] / 2.0
+                print(f"🖱️ [*] Precision click page iframe ({px:.0f}, {py:.0f})...")
+                page.mouse.move(px, py)
+                time.sleep(0.2)
+                page.mouse.click(px, py)
+                return True
+    except Exception:
+        pass
+
     try:
         for frame in page.frames:
             if "challenges.cloudflare.com" in (frame.url or ""):
@@ -61,7 +77,7 @@ def click_turnstile(page):
                     return { w: r.width, h: r.height };
                 }""")
                 if body_info and body_info.get("h", 0) > 0:
-                    click_x = 24
+                    click_x = 28
                     click_y = float(body_info["h"]) / 2.0
                     print(f"🖱️ [*] Precision click Turnstile frame body ({click_x}, {click_y:.0f})...")
                     frame.click("body", position={"x": click_x, "y": click_y}, timeout=3000)
@@ -74,20 +90,6 @@ def click_turnstile(page):
                         print(f"🖱️ [*] Fallback click Turnstile selector '{sel}'...")
                         el.click(timeout=3000)
                         return True
-    except Exception as e:
-        pass
-
-    # Fallback klik bounding box iframe dari context page
-    try:
-        iframe_el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
-        if iframe_el:
-            box = iframe_el.bounding_box()
-            if box and box.get("width", 0) > 0:
-                px = box["x"] + 24
-                py = box["y"] + box["height"] / 2
-                print(f"🖱️ [*] Precision click page iframe ({px:.0f}, {py:.0f})...")
-                page.mouse.click(px, py)
-                return True
     except Exception:
         pass
     return False
@@ -109,6 +111,7 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
     proxy_cfg = get_warp_or_proxy()
     if proxy_cfg:
         camoufox_kwargs["proxy"] = proxy_cfg
+        camoufox_kwargs["geoip"] = True
 
     with Camoufox(**camoufox_kwargs) as browser:
         page = browser.new_page()
