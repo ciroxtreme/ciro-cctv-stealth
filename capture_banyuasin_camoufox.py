@@ -63,46 +63,42 @@ def click_turnstile(page):
         pass
     return clicked
 
-def capture_banyuasin(output_dir="output", cam_ids=None):
-    os.makedirs(output_dir, exist_ok=True)
-    if not cam_ids:
-        cam_ids = ["1", "2", "6", "11", "3", "10", "9", "5", "12", "4", "13"]
-
-    print(f"🚀 [INIT] Memulai Camoufox Stealth Engine untuk {len(cam_ids)} kamera Banyuasin...")
-
-    camoufox_kwargs = {
-        "headless": True,  # Sama seperti Uvuvew download_bmkg_radar.py (headless, bukan Xvfb headed)
+def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
+    """Satu percobaan konfigurasi Camoufox ala Uvuvew. Return jumlah kamera berhasil."""
+    kwargs = {
+        "headless": True,
         "humanize": True,
         "i_know_what_im_doing": True,
-        "window": (1280, 800)
+        "window": (1280, 800),
     }
-
-    proxy_cfg = get_warp_or_proxy()
-    if proxy_cfg:
-        camoufox_kwargs["proxy"] = proxy_cfg
-        camoufox_kwargs["geoip"] = True
-
-    with Camoufox(**camoufox_kwargs) as browser:
+    kwargs.update(extra_kwargs)
+    if use_proxy:
+        proxy_cfg = get_warp_or_proxy()
+        if proxy_cfg:
+            kwargs["proxy"] = proxy_cfg
+            if "geoip" not in kwargs:
+                kwargs["geoip"] = True
+    print(f"\n🧪 [VARIAN] {label}: proxy={'ya' if use_proxy else 'tidak'}, kwargs={ {k: v for k, v in kwargs.items() if k != 'proxy'} }")
+    try:
+        browser_ctx = Camoufox(**kwargs)
+        browser = browser_ctx.__enter__()
+    except Exception as e:
+        print(f"[-] Varian {label} gagal launch: {e}")
+        return 0
+    try:
         page = browser.new_page()
-
         portal_url = "https://cctv.banyuasinkab.go.id/"
         print(f"📡 [NAVIGASI] Mengakses portal {portal_url} ...")
         page.goto(portal_url, timeout=60000)
-
-        # Monitor dan selesaikan Cloudflare Turnstile
         solved = False
-        max_attempts = 3
-
-        for attempt in range(1, max_attempts + 1):
+        for attempt in range(1, 3):
             if attempt > 1:
-                print(f"🔄 [RETRY] Percobaan ke-{attempt}/{max_attempts} menembus Turnstile (Reload)...")
+                print(f"🔄 [RETRY] Percobaan ke-{attempt}/2 (Reload)...")
                 try:
                     page.reload(timeout=45000)
                 except Exception as e:
                     print(f"⚠️ Reload error: {e}")
                     page.goto(portal_url, timeout=60000)
-
-            # Polling 45 detik per attempt, sama seperti Uvuvew
             for i in range(23):
                 time.sleep(2)
                 try:
@@ -110,53 +106,33 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
                     html_content = page.content()
                 except Exception:
                     continue
-
-                challenge_markers = (
-                    "just a moment", "security verification", "attention required",
-                    "tunggu sebentar",
-                )
+                challenge_markers = ("just a moment", "un momento", "security verification",
+                                     "attention required", "tunggu sebentar", "un instant")
                 is_challenge = any(m in title.lower() for m in challenge_markers)
-                # Deteksi lolos POSITIF ala Uvuvew (has_nuxt): konten portal
-                # asli muncul / cf_clearance terbit, bukan sekadar judul
-                # bukan-challenge (judul kosong sempat dianggap lolos).
                 has_portal = ("/stream/" in html_content or "leaflet" in html_content.lower())
                 try:
                     cookie_names = [c.get("name") for c in page.context.cookies()]
                 except Exception:
                     cookie_names = []
                 has_clearance = "cf_clearance" in cookie_names
-                print(f"⏳ [TUNGGU (Try {attempt})] Detik ke-{(i+1)*2}: Title='{title}', challenge={is_challenge}, portal={has_portal}, cf_clearance={has_clearance}")
-
+                print(f"⏳ [TUNGGU {label} Try {attempt}] Detik ke-{(i+1)*2}: Title='{title}', challenge={is_challenge}, portal={has_portal}, cf_clearance={has_clearance}")
                 if not is_challenge and title.strip() and (has_portal or has_clearance):
                     time.sleep(5)
-                    print(f"🎉 [BERHASIL] Lolos Cloudflare Turnstile! Judul: '{title}'")
+                    print(f"🎉 [BERHASIL] Varian {label} lolos! Judul: '{title}'")
                     solved = True
                     break
-
                 click_turnstile(page)
-
             if solved:
                 break
-
         if not solved:
-            print("❌ [GAGAL] Tidak dapat menembus Cloudflare Turnstile setelah semua percobaan.")
-            return False
-
-        # Ekstrak cookies clearance untuk verifikasi
-        cookies = page.context.cookies()
-        clearance_cookie = next((c for c in cookies if c.get("name") == "cf_clearance"), None)
-        if clearance_cookie:
-            print(f"🔑 [TOKEN] cf_clearance diperoleh: {clearance_cookie.get('value')[:15]}...")
-
-        # Ekstrak frame JPEG dari masing-masing /stream/<id> di dalam context browser yang sudah lolos Turnstile
-        print(f"\n📸 [CAPTURE] Memulai pengambilan snapshot {len(cam_ids)} kamera...")
+            print(f"❌ [GAGAL] Varian {label} tidak menembus challenge.")
+            return 0
+        print(f"\n📸 [CAPTURE] Mengambil snapshot {len(cam_ids)} kamera...")
         success_count = 0
-
         for cid in cam_ids:
             out_file = os.path.join(output_dir, f"banyuasin_{cid}.jpg")
             stream_url = f"https://cctv.banyuasinkab.go.id/stream/{cid}"
             print(f"[*] Mengambil feed Cam ID {cid}: {stream_url} ...")
-
             js_fetch = """async (url) => {
                 try {
                     const controller = new AbortController();
@@ -223,7 +199,6 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
                     return { ok: false, error: String(e) };
                 }
             }"""
-
             try:
                 result = page.evaluate(js_fetch, stream_url)
                 if result.get("ok") and result.get("base64"):
@@ -237,11 +212,38 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
                     print(f"  [-] Cam {cid} gagal: {result.get('error') or result.get('status')}")
             except Exception as e:
                 print(f"  [-] Exception saat capture Cam {cid}: {e}")
-
             time.sleep(0.5)
+        print(f"\n🏁 [SELESAI] Varian {label}: {success_count}/{len(cam_ids)} kamera.")
+        return success_count
+    finally:
+        try:
+            browser_ctx.__exit__(None, None, None)
+        except Exception:
+            pass
 
-        print(f"\n🏁 [SELESAI] Berhasil mengambil {success_count}/{len(cam_ids)} kamera Banyuasin.")
-        return success_count > 0
+
+def capture_banyuasin(output_dir="output", cam_ids=None):
+    os.makedirs(output_dir, exist_ok=True)
+    if not cam_ids:
+        cam_ids = ["1", "2", "6", "11", "3", "10", "9", "5", "12", "4", "13"]
+    print(f"🚀 [INIT] Camoufox ala Uvuvew untuk {len(cam_ids)} kamera Banyuasin...")
+    # Urutan varian: persis Uvuvew dulu (WARP+geoip), lalu tanpa proxy,
+    # lalu WARP dengan locale Indonesia tanpa geoip (egress WARP sempat
+    # terdeteksi Spanyol: judul challenge "Un momento…").
+    variants = [
+        ("warp-geoip-ala-uvuvew", {}, True),
+        ("direct-tanpa-proxy", {}, False),
+        ("warp-locale-id", {"locale": "id-ID", "geoip": False}, True),
+    ]
+    only = os.environ.get("CAMOUFOX_VARIANT", "").strip()
+    if only:
+        variants = [v for v in variants if v[0] == only] or variants
+    for label, extra, use_proxy in variants:
+        if _try_config(output_dir, cam_ids, label, extra, use_proxy) > 0:
+            return True
+    print("❌ Semua varian Camoufox gagal menembus challenge Banyuasin.")
+    return False
+
 
 if __name__ == "__main__":
     try:
