@@ -121,6 +121,11 @@ def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
                     print(f"🎉 [BERHASIL] Varian {label} lolos! Judul: '{title}'")
                     solved = True
                     break
+                if i == 2:
+                    try:
+                        print(f"🧩 [FRAMES {label}] {[f.url[:90] for f in page.frames]}")
+                    except Exception:
+                        pass
                 click_turnstile(page)
             if solved:
                 break
@@ -234,6 +239,7 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
         ("warp-geoip-ala-uvuvew", {}, True),
         ("direct-tanpa-proxy", {}, False),
         ("warp-locale-id", {"locale": "id-ID", "geoip": False}, True),
+        ("warp-headed-disable-coop", {"headless": False, "disable_coop": True}, True),
     ]
     only = os.environ.get("CAMOUFOX_VARIANT", "").strip()
     if only:
