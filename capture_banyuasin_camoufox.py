@@ -61,6 +61,23 @@ def click_turnstile(page):
                     clicked = True
     except Exception:
         pass
+    # Klik presisi koordinat checkbox di iframe (pelengkap klik elemen;
+    # varian headed sempat memunculkan iframe Turnstile tapi klik elemen
+    # tidak menemukan checkbox-nya)
+    try:
+        iframe_el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
+        if iframe_el:
+            box = iframe_el.bounding_box()
+            if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
+                px = box["x"] + 28
+                py = box["y"] + box["height"] / 2.0
+                print(f"🖱️ [CLICK] Precision click iframe Turnstile ({px:.0f}, {py:.0f})...")
+                page.mouse.move(px, py)
+                time.sleep(0.2)
+                page.mouse.click(px, py)
+                clicked = True
+    except Exception:
+        pass
     return clicked
 
 def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
@@ -236,10 +253,10 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
     # lalu WARP dengan locale Indonesia tanpa geoip (egress WARP sempat
     # terdeteksi Spanyol: judul challenge "Un momento…").
     variants = [
+        ("warp-headed-disable-coop", {"headless": False, "disable_coop": True}, True),
         ("warp-geoip-ala-uvuvew", {}, True),
         ("direct-tanpa-proxy", {}, False),
         ("warp-locale-id", {"locale": "id-ID", "geoip": False}, True),
-        ("warp-headed-disable-coop", {"headless": False, "disable_coop": True}, True),
     ]
     only = os.environ.get("CAMOUFOX_VARIANT", "").strip()
     if only:
