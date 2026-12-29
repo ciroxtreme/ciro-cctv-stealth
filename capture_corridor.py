@@ -248,15 +248,17 @@ def _patrol_once():
                     break
 
             if binary_path is not None:
-                # Gunakan Chromium Desktop profile (39-probe native in-process solver) jika tersedia
+                # Profil safari-26-ios duluan: catatan Uvuvew
+                # (CATATAN_CFSOLVE_PERMATA.md) bilang profil inilah yang
+                # terbukti menembus Banyuasin; chromium hanya cadangan.
                 profile_path = None
-                for prof in ("profiles/chromium.json", "cfsolve/profiles/chromium.json",
-                             "profiles/safari-26-ios.json", "cfsolve/profiles/safari-26-ios.json"):
+                for prof in ("profiles/safari-26-ios.json", "cfsolve/profiles/safari-26-ios.json",
+                             "profiles/chromium.json", "cfsolve/profiles/chromium.json"):
                     if os.path.exists(prof):
                         profile_path = prof
                         break
                 if profile_path is None:
-                    profile_path = "profiles/chromium.json"
+                    profile_path = "profiles/safari-26-ios.json"
 
                 proxy_val = os.environ.get("CF_PROXY", "").strip()
                 if not proxy_val and os.path.exists("proxy_active.txt"):
