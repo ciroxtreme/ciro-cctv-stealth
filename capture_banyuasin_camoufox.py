@@ -61,9 +61,10 @@ def click_turnstile(page):
                     clicked = True
     except Exception:
         pass
-    # Klik presisi koordinat checkbox di iframe (pelengkap klik elemen;
-    # varian headed sempat memunculkan iframe Turnstile tapi klik elemen
-    # tidak menemukan checkbox-nya)
+    if clicked:
+        return True
+    # Elemen checkbox tidak ketemu: SATU klik presisi koordinat sebagai
+    # pengganti (bukan klik kedua) — total tetap satu klik per attempt.
     try:
         iframe_el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
         if iframe_el:
@@ -116,6 +117,7 @@ def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
                 except Exception as e:
                     print(f"⚠️ Reload error: {e}")
                     page.goto(portal_url, timeout=60000)
+            clicked_this_attempt = False
             for i in range(23):
                 time.sleep(2)
                 try:
@@ -143,7 +145,14 @@ def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
                         print(f"🧩 [FRAMES {label}] {[f.url[:90] for f in page.frames]}")
                     except Exception:
                         pass
-                click_turnstile(page)
+                # Panduan Ciro: manusia klik SEKALI, lalu tunggu spin
+                # sampai centang. Maksimal 2 klik (1 per attempt x 2
+                # attempt); kalau tetap gagal, browser terdeteksi palsu
+                # — masalah fingerprint, bukan kurang klik.
+                if not clicked_this_attempt:
+                    if click_turnstile(page):
+                        clicked_this_attempt = True
+                        print(f"🖱️ [KLIK TUNGGAL {label} Try {attempt}] Sudah klik sekali, sekarang menunggu dengan sabar...")
             if solved:
                 break
         if not solved:
