@@ -72,13 +72,20 @@ def click_turnstile(page):
             if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
                 px = box["x"] + 28
                 py = box["y"] + box["height"] / 2.0
-                print(f"🖱️ [CLICK] Precision click iframe Turnstile ({px:.0f}, {py:.0f})...")
+                print(f"🖱️ [CLICK] Precision click iframe Turnstile ({px:.0f}, {py:.0f}) box={box}...")
                 page.mouse.move(px, py)
                 time.sleep(0.2)
                 page.mouse.click(px, py)
                 clicked = True
-    except Exception:
-        pass
+    except Exception as e:
+        print(f"🧩 [CLICK-DIAG] precision gagal: {e}")
+    if not clicked:
+        try:
+            el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
+            if el:
+                print(f"🧩 [CLICK-DIAG] iframe ada tapi tidak bisa diklik, box={el.bounding_box()}")
+        except Exception:
+            pass
     return clicked
 
 def _try_config(output_dir, cam_ids, label, extra_kwargs, use_proxy):
@@ -261,11 +268,13 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
     # Urutan varian: persis Uvuvew dulu (WARP+geoip), lalu tanpa proxy,
     # lalu WARP dengan locale Indonesia tanpa geoip (egress WARP sempat
     # terdeteksi Spanyol: judul challenge "Un momento…").
+    # Klik tunggal 2x gagal = browser terdeteksi palsu (panduan Ciro),
+    # jadi yang diganti fingerprint-nya: OS windows/macos/linux, headed
+    # + disable_coop (satu-satunya mode yang memunculkan iframe Turnstile).
     variants = [
-        ("warp-headed-disable-coop", {"headless": False, "disable_coop": True}, True),
-        ("warp-geoip-ala-uvuvew", {}, True),
-        ("direct-tanpa-proxy", {}, False),
-        ("warp-locale-id", {"locale": "id-ID", "geoip": False}, True),
+        ("headed-os-windows", {"headless": False, "disable_coop": True, "os": "windows"}, True),
+        ("headed-os-macos", {"headless": False, "disable_coop": True, "os": "macos"}, True),
+        ("headed-os-linux", {"headless": False, "disable_coop": True, "os": "linux"}, True),
     ]
     only = os.environ.get("CAMOUFOX_VARIANT", "").strip()
     if only:
