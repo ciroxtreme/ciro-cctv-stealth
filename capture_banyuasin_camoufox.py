@@ -141,7 +141,17 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
                 except Exception:
                     continue
 
-                if "just a moment" not in title.lower() and "security verification" not in title.lower():
+                challenge_markers = (
+                    "just a moment",
+                    "security verification",
+                    "attention required",
+                    "请稍候",
+                    "un instant",
+                    "tunggu sebentar",
+                    "잠시만",
+                    "しばらくお待ち",
+                )
+                if not any(m in title.lower() for m in challenge_markers):
                     print(f"🎉 [BERHASIL] Lolos Cloudflare Turnstile! Judul: '{title}'")
                     solved = True
                     break
