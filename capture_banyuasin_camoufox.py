@@ -46,53 +46,22 @@ def get_warp_or_proxy():
 
 def click_turnstile(page):
     """
-    Precision click mengadopsi teknik Sophomoresty & Theyka:
-    1. Cari frame challenges.cloudflare.com
-    2. Dapatkan bounding box frame / body
-    3. Simulasikan klik natural pada koordinat checkbox (24, h/2)
+    Klik Turnstile ala Uvuvew (download_bmkg_radar.py): klik elemen
+    checkbox/label langsung di dalam iframe challenges.cloudflare.com,
+    dipanggil tiap polling. Bukan precision-click koordinat mouse.
     """
-    # Klik bounding box iframe dari context page (paling natural dengan humanize=True)
-    try:
-        iframe_el = page.query_selector('iframe[src*="challenges.cloudflare.com"]')
-        if iframe_el:
-            box = iframe_el.bounding_box()
-            if box and box.get("width", 0) > 0 and box.get("height", 0) > 0:
-                px = box["x"] + 28
-                py = box["y"] + box["height"] / 2.0
-                print(f"🖱️ [*] Precision click page iframe ({px:.0f}, {py:.0f})...")
-                page.mouse.move(px, py)
-                time.sleep(0.2)
-                page.mouse.click(px, py)
-                return True
-    except Exception:
-        pass
-
+    clicked = False
     try:
         for frame in page.frames:
             if "challenges.cloudflare.com" in (frame.url or ""):
-                body_info = frame.evaluate("""() => {
-                    const b = document.body;
-                    if (!b) return null;
-                    const r = b.getBoundingClientRect();
-                    return { w: r.width, h: r.height };
-                }""")
-                if body_info and body_info.get("h", 0) > 0:
-                    click_x = 28
-                    click_y = float(body_info["h"]) / 2.0
-                    print(f"🖱️ [*] Precision click Turnstile frame body ({click_x}, {click_y:.0f})...")
-                    frame.click("body", position={"x": click_x, "y": click_y}, timeout=3000)
-                    return True
-                
-                # Fallback: checkbox selector
-                for sel in ("input[type='checkbox']", "#challenge-stage", ".ctp-checkbox-label"):
-                    el = frame.query_selector(sel)
-                    if el:
-                        print(f"🖱️ [*] Fallback click Turnstile selector '{sel}'...")
-                        el.click(timeout=3000)
-                        return True
+                cb = frame.query_selector("input[type='checkbox'], #challenge-stage, .ctp-checkbox-label, label, div.cb-lb")
+                if cb:
+                    print("👆 [CLICK] Mengklik elemen Turnstile di dalam iframe (ala Uvuvew)...")
+                    cb.click()
+                    clicked = True
     except Exception:
         pass
-    return False
+    return clicked
 
 def capture_banyuasin(output_dir="output", cam_ids=None):
     os.makedirs(output_dir, exist_ok=True)
@@ -102,7 +71,7 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
     print(f"🚀 [INIT] Memulai Camoufox Stealth Engine untuk {len(cam_ids)} kamera Banyuasin...")
 
     camoufox_kwargs = {
-        "headless": False,  # Berjalan di dalam Xvfb virtual display
+        "headless": True,  # Sama seperti Uvuvew download_bmkg_radar.py (headless, bukan Xvfb headed)
         "humanize": True,
         "i_know_what_im_doing": True,
         "window": (1280, 800)
@@ -122,7 +91,7 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
 
         # Monitor dan selesaikan Cloudflare Turnstile
         solved = False
-        max_attempts = 4
+        max_attempts = 3
 
         for attempt in range(1, max_attempts + 1):
             if attempt > 1:
@@ -133,33 +102,38 @@ def capture_banyuasin(output_dir="output", cam_ids=None):
                     print(f"⚠️ Reload error: {e}")
                     page.goto(portal_url, timeout=60000)
 
-            last_click = 0
-            for i in range(25):
-                time.sleep(1.5)
+            # Polling 45 detik per attempt, sama seperti Uvuvew
+            for i in range(23):
+                time.sleep(2)
                 try:
                     title = page.title()
+                    html_content = page.content()
                 except Exception:
                     continue
 
                 challenge_markers = (
-                    "just a moment",
-                    "security verification",
-                    "attention required",
-                    "请稍候",
-                    "un instant",
+                    "just a moment", "security verification", "attention required",
                     "tunggu sebentar",
-                    "잠시만",
-                    "しばらくお待ち",
                 )
-                if not any(m in title.lower() for m in challenge_markers):
+                is_challenge = any(m in title.lower() for m in challenge_markers)
+                # Deteksi lolos POSITIF ala Uvuvew (has_nuxt): konten portal
+                # asli muncul / cf_clearance terbit, bukan sekadar judul
+                # bukan-challenge (judul kosong sempat dianggap lolos).
+                has_portal = ("/stream/" in html_content or "leaflet" in html_content.lower())
+                try:
+                    cookie_names = [c.get("name") for c in page.context.cookies()]
+                except Exception:
+                    cookie_names = []
+                has_clearance = "cf_clearance" in cookie_names
+                print(f"⏳ [TUNGGU (Try {attempt})] Detik ke-{(i+1)*2}: Title='{title}', challenge={is_challenge}, portal={has_portal}, cf_clearance={has_clearance}")
+
+                if not is_challenge and title.strip() and (has_portal or has_clearance):
+                    time.sleep(5)
                     print(f"🎉 [BERHASIL] Lolos Cloudflare Turnstile! Judul: '{title}'")
                     solved = True
                     break
 
-                now = time.time()
-                if now - last_click >= 3.0:
-                    if click_turnstile(page):
-                        last_click = now
+                click_turnstile(page)
 
             if solved:
                 break
